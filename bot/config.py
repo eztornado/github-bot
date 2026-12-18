@@ -29,6 +29,12 @@ def _env_list(name: str) -> list[str]:
     return [item.strip() for item in raw.replace(";", ",").split(",") if item.strip()]
 
 
+def _env_str(name: str, default: str) -> str:
+    """Valor de entorno recortado; cadena vacía o en blanco -> default."""
+    raw = os.getenv(name, "").strip()
+    return raw if raw else default
+
+
 MERGE_METHODS = ("merge", "squash", "rebase")
 
 
@@ -83,12 +89,11 @@ class Config:
                 "KODUS_FINDING_MARKER", "img.shields.io/badge/kody-code--review"
             ).strip(),
             clean_pattern=re.compile(
-                os.getenv(
+                _env_str(
                     "KODUS_CLEAN_PATTERN",
-                    r"grandes noticias|great news|no issues|no problems|"
-                    r"no se (encontraron|han encontrado) problemas|sin problemas",
-                ).strip(),
-                re.IGNORECASE,
+                    r"^[#*\s¡!]*(grandes noticias|great news)[ 🎉!*]*$",
+                ),
+                re.IGNORECASE | re.MULTILINE,
             ),
             ignore_severities=[s.lower() for s in _env_list("KODUS_IGNORE_SEVERITIES")],
             poll_interval_seconds=interval,

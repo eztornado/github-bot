@@ -144,12 +144,21 @@ class TestCleanCompletion:
         assert is_clean_completion(clean_completion("2026-12-18T14:03:28Z"))
 
     def test_english_clean_variant(self):
-        body = "Great news! 🎉 No issues were found matching your current review settings."
+        body = "**Great news!** 🎉\nNo issues were found matching your current review settings."
         assert is_clean_completion({"body": body})
 
     def test_neutral_completion_is_not_clean(self):
         """La variante neutra ('se completó con éxito') puede llevar hallazgos: no es limpia."""
         assert not is_clean_completion(completion("2026-12-18T14:03:28Z"))
+
+    def test_quoted_phrase_mid_sentence_is_not_clean(self):
+        """Regresión Kody: la frase citada a mitad de línea no marca la revisión como limpia."""
+        body = "El usuario dijo: grandes noticias para todos, pero quedan 2 hallazgos abiertos"
+        assert not is_clean_completion({"body": body})
+
+    def test_english_summary_line_variants(self):
+        assert is_clean_completion({"body": "Great news! 🎉\nNo issues were found."})
+        assert is_clean_completion({"body": "## Great news! 🎉"})
 
     def test_none_and_empty(self):
         assert not is_clean_completion(None)

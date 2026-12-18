@@ -25,13 +25,13 @@ from typing import Any
 
 SEVERITY_RE = re.compile(r"severity[_-]level-([A-Za-z]+)")
 
-# Cuerpo de la variante "revisión limpia" del comentario de finalización de Kody.
-# Real (ES): "# Revisión de Kody completada / **¡Grandes noticias!** 🎉 / No se encontraron problemas..."
-# En instancias en inglés: "Great news! ... no issues were found...".
+# Línea de resumen de la variante "revisión limpia" de Kody. Anclada a línea
+# propia para no clasificar como limpio un comentario que solo cite la frase
+# (real ES: "# Revisión de Kody completada / **¡Grandes noticias!** 🎉 / ...";
+# EN: "Great news! 🎉").
 CLEAN_COMPLETION_RE = re.compile(
-    r"grandes noticias|great news|no issues|no problems|"
-    r"no se (encontraron|han encontrado) problemas|sin problemas",
-    re.IGNORECASE,
+    r"^[#*\s¡!]*(grandes noticias|great news)[ 🎉!*]*$",
+    re.IGNORECASE | re.MULTILINE,
 )
 
 
