@@ -8,10 +8,10 @@ Pensado para desplegarse como servicio en un VPS con [Coolify](https://coolify.i
 
 Señales verificadas sobre la instancia self-hosted de Kody (`kody-codereview-completed-*` es un marcador HTML oculto dentro del comentario; los hallazgos llevan el badge `kody code-review` con la severidad):
 
-1. Kody publicó en el PR un comentario de finalización de revisión (contiene `kody-codereview-completed-`). Ese comentario se publica **siempre** al terminar la revisión, haya hallazgos o no.
+1. Kody publicó en el PR un comentario de finalización de revisión (contiene `kody-codereview-completed-`). Hay dos variantes: la neutra ("¡Revisión de código completada! 🔥", que puede llevar hallazgos) y la limpia ("¡Grandes noticias! 🎉 No se encontraron problemas", con `KODUS_CLEAN_PATTERN`).
 2. La revisión es **posterior al último commit** de la rama del PR (si hay un push nuevo, se espera a que Kody re-revise).
-3. **No quedan hallazgos inline activos** de Kody en el commit actual (`position` null = obsoleto y se ignora). Con `KODUS_IGNORE_SEVERITIES` se pueden no bloquear severidades concretas (p. ej. `low`).
-4. Los checks de CI del último commit están en verde (desactivable con `REQUIRE_CHECKS_PASS=false`).
+3. **No quedan hallazgos inline activos** de Kody: se ignoran los obsoletos (`position` null), los de otro commit (`commit_id` distinto del head) y, cuando la última revisión de Kody concluyó **limpia**, los de ciclos anteriores (solo bloquean los de esa conclusión en adelante). Con `KODUS_IGNORE_SEVERITIES` se pueden no bloquear severidades concretas (p. ej. `low`).
+4. Los checks de CI del último commit están en verde (desactivable con `REQUIRE_CHECKS_PASS=false` para ignorar el CI por completo).
 
 Además el PR no debe ser borrador ni tener conflictos. El merge usa el método configurado (`MERGE_METHOD`) y envía el SHA esperado para evitar mergear sobre un push de carrera.
 

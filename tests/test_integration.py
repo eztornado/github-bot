@@ -110,28 +110,50 @@ def standard_routes(finding_body: str | None = FINDING_BODY) -> dict:
           "position": 5, "original_position": 5, "commit_id": SHA}]
         if finding_body else []
     )
-    return {
+    # PR 10: hallazgo de un ciclo anterior + revisión final LIMPIA de Kody -> se mergea
+    clean_completion = {
+        "user": {"login": "kody-bot-admin"},
+        "created_at": "2026-12-17T11:35:00Z",
+        "body": "# Revisión de Kody completada\n**¡Grandes noticias!** 🎉\n"
+                "No se encontraron problemas que coincidan con sus configuraciones actuales.\n\n"
+                "<!-- kody-codereview-completed-9999",
+    }
+    routes = {
         ("GET", "/user"): (200, {"login": "tester"}),
         ("GET", "/repos/acme/api"): (200, {"full_name": REPO}),
         ("GET", f"/repos/{REPO}/pulls"): (200, [
             {"number": 7, "title": "clean"},
             {"number": 8, "title": "con hallazgos"},
             {"number": 9, "title": "sin revisión"},
+            {"number": 10, "title": "hallazgos superados por revisión limpia"},
         ]),
         ("GET", f"/repos/{REPO}/pulls/7"): (200, pr_detail(7)),
         ("GET", f"/repos/{REPO}/pulls/8"): (200, pr_detail(8)),
         ("GET", f"/repos/{REPO}/pulls/9"): (200, pr_detail(9)),
+        ("GET", f"/repos/{REPO}/pulls/10"): (200, pr_detail(10)),
         ("GET", f"/repos/{REPO}/issues/7/comments"): (200, [COMPLETION]),
         ("GET", f"/repos/{REPO}/issues/8/comments"): (200, [COMPLETION]),
         ("GET", f"/repos/{REPO}/issues/9/comments"): (200, []),  # PR 9: sin revisión de Kody
+        ("GET", f"/repos/{REPO}/issues/10/comments"): (200, [
+            {"user": {"login": "kody-bot-admin"}, "created_at": "2026-12-17T11:31:00Z",
+             "body": COMPLETION_BODY},  # ciclo con hallazgos
+            clean_completion,  # ciclo final limpio
+        ]),
         ("GET", f"/repos/{REPO}/pulls/7/comments"): (200, []),
         ("GET", f"/repos/{REPO}/pulls/8/comments"): (200, review_comments),
         ("GET", f"/repos/{REPO}/pulls/9/comments"): (200, []),
+        ("GET", f"/repos/{REPO}/pulls/10/comments"): (200, [
+            {"user": {"login": "kody-bot-admin"}, "created_at": "2026-12-17T11:32:00Z",
+             "body": FINDING_BODY, "position": 5, "original_position": 5, "commit_id": SHA},
+        ]),
         ("GET", f"/repos/{REPO}/commits/{SHA}"): (200, {"commit": {"committer": {"date": T0}, "author": {"date": T0}}}),
         ("GET", f"/repos/{REPO}/commits/{SHA}/check-runs"): (200, {"check_runs": ok_checks()["check_runs"]}),
         ("GET", f"/repos/{REPO}/commits/{SHA}/status"): (200, {"state": "success", "statuses": []}),
         ("PUT", f"/repos/{REPO}/pulls/7/merge"): (200, {"merged": True}),
+        ("PUT", f"/repos/{REPO}/pulls/8/merge"): (200, {"merged": True}),
+        ("PUT", f"/repos/{REPO}/pulls/10/merge"): (200, {"merged": True}),
     }
+    return routes
 
 
 @pytest.fixture()
@@ -160,16 +182,18 @@ def test_cycle_end_to_end(monkeypatch, env):
         if env:  # DRY-RUN: no se ejecuta ningún merge
             assert merged == 0
             assert not mock.called("PUT", f"/repos/{REPO}/pulls/7/merge")
-        else:  # modo normal: solo el PR limpio (7) se mergea
-            assert merged == 1
+        else:  # modo normal: se mergean el 7 (limpio) y el 10 (hallazgos superados por revisión limpia)
+            assert merged == 2
             assert mock.called("PUT", f"/repos/{REPO}/pulls/7/merge")
+            assert mock.called("PUT", f"/repos/{REPO}/pulls/10/merge")
+            assert not mock.called("PUT", f"/repos/{REPO}/pulls/8/merge")
             assert not mock.called("PUT", f"/repos/{REPO}/pulls/9/merge")
     finally:
         mock.stop()
 
 
 def test_cycle_with_findings_blocks(monkeypatch):
-    """PR 8 tiene hallazgo activo: se bloquea ese PR, pero el limpio (7) sí se mergea."""
+    """PR 8 tiene hallazgo activo (sin revisión limpia que lo sustituya): se bloquea."""
     mock = MockGitHub(standard_routes(finding_body=FINDING_BODY))
     try:
         monkeypatch.setenv("GITHUB_TOKEN", "test-token")
@@ -178,15 +202,16 @@ def test_cycle_with_findings_blocks(monkeypatch):
         monkeypatch.setenv("DRY_RUN", "false")
         cfg = Config.from_env()
         merger = AutoMerger(GitHubClient(cfg.github_token, cfg.github_api_url), cfg)
-        assert run_cycle(GitHubClient(cfg.github_token, cfg.github_api_url), merger, cfg) == 1
+        assert run_cycle(GitHubClient(cfg.github_token, cfg.github_api_url), merger, cfg) == 2
         assert mock.called("PUT", f"/repos/{REPO}/pulls/7/merge")
+        assert mock.called("PUT", f"/repos/{REPO}/pulls/10/merge")
         assert not mock.called("PUT", f"/repos/{REPO}/pulls/8/merge")
     finally:
         mock.stop()
 
 
 def test_cycle_outdated_review_waits(monkeypatch):
-    """Revisión de Kody anterior al último push: se espera, no se mergea."""
+    """Revisión de Kody anterior al último push: ese PR espera; el resto sigue su curso."""
     routes = standard_routes(finding_body=None)
     stale = dict(COMPLETION)
     stale["created_at"] = "2026-12-17T11:00:00Z"  # anterior a T0
@@ -199,8 +224,10 @@ def test_cycle_outdated_review_waits(monkeypatch):
         monkeypatch.setenv("DRY_RUN", "false")
         cfg = Config.from_env()
         merger = AutoMerger(GitHubClient(cfg.github_token, cfg.github_api_url), cfg)
-        assert run_cycle(GitHubClient(cfg.github_token, cfg.github_api_url), merger, cfg) == 0
-        assert not mock.called("PUT", f"/repos/{REPO}/pulls/7/merge")
+        assert run_cycle(GitHubClient(cfg.github_token, cfg.github_api_url), merger, cfg) == 2
+        assert not mock.called("PUT", f"/repos/{REPO}/pulls/7/merge")  # espera re-revisión
+        assert mock.called("PUT", f"/repos/{REPO}/pulls/8/merge")
+        assert mock.called("PUT", f"/repos/{REPO}/pulls/10/merge")
     finally:
         mock.stop()
 

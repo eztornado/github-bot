@@ -25,6 +25,29 @@ from typing import Any
 
 SEVERITY_RE = re.compile(r"severity[_-]level-([A-Za-z]+)")
 
+# Cuerpo de la variante "revisión limpia" del comentario de finalización de Kody.
+# Real (ES): "# Revisión de Kody completada / **¡Grandes noticias!** 🎉 / No se encontraron problemas..."
+# En instancias en inglés: "Great news! ... no issues were found...".
+CLEAN_COMPLETION_RE = re.compile(
+    r"grandes noticias|great news|no issues|no problems|"
+    r"no se (encontraron|han encontrado) problemas|sin problemas",
+    re.IGNORECASE,
+)
+
+
+def is_clean_completion(comment: dict | None, pattern: re.Pattern[str] | None = None) -> bool:
+    """El último comentario de finalización de Kody concluye explícitamente sin problemas.
+
+    Cuando Kody re-revisa tras aplicar/corregir hallazgos, publica esta variante
+    aunque los comentarios inline de ciclos anteriores sigan visibles en el PR:
+    quedan sustituidos por esa conclusión.
+    """
+    if comment is None:
+        return False
+    body = comment.get("body") or ""
+    regex = pattern or CLEAN_COMPLETION_RE
+    return bool(regex.search(body))
+
 
 @dataclass(frozen=True)
 class Decision:
@@ -128,6 +151,31 @@ def completion_is_fresh(completion: dict | None, head_commit_time: str | None) -
     if reviewed_at is None or pushed_at is None:
         return False
     return reviewed_at >= pushed_at
+
+
+def effective_findings(
+    findings: list[dict],
+    completion: dict | None,
+    clean_pattern: re.Pattern[str] | None = None,
+) -> list[dict]:
+    """Hallazgos que bloquean el merge tras aplicar la conclusión del último ciclo.
+
+    Si la última revisión de Kody concluyó limpia ("¡Grandes noticias! / no
+    issues found"), los hallazgos de ciclos anteriores quedan sustituidos y
+    solo bloquean los publicados en esa misma conclusión o después de ella.
+    """
+    if not findings or completion is None:
+        return findings
+    if not is_clean_completion(completion, clean_pattern):
+        return findings
+    cutoff = parse_github_time(completion.get("created_at"))
+    if cutoff is None:
+        return findings
+    return [
+        f
+        for f in findings
+        if (parse_github_time(f.get("created_at")) or cutoff) >= cutoff
+    ]
 
 
 def decide(

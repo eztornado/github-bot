@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass
 
 
@@ -39,6 +40,7 @@ class Config:
     kodus_authors: list[str]
     completion_marker: str
     finding_marker: str
+    clean_pattern: re.Pattern[str]
     ignore_severities: list[str]
     poll_interval_seconds: int
     merge_method: str
@@ -80,6 +82,14 @@ class Config:
             finding_marker=os.getenv(
                 "KODUS_FINDING_MARKER", "img.shields.io/badge/kody-code--review"
             ).strip(),
+            clean_pattern=re.compile(
+                os.getenv(
+                    "KODUS_CLEAN_PATTERN",
+                    r"grandes noticias|great news|no issues|no problems|"
+                    r"no se (encontraron|han encontrado) problemas|sin problemas",
+                ).strip(),
+                re.IGNORECASE,
+            ),
             ignore_severities=[s.lower() for s in _env_list("KODUS_IGNORE_SEVERITIES")],
             poll_interval_seconds=interval,
             merge_method=method,
