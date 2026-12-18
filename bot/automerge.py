@@ -33,11 +33,15 @@ def evaluate_checks(report: dict) -> tuple[bool, str]:
         if conclusion is None:
             return False, f"check en progreso: {run.get('name')}"
 
+    # La API de commit status devuelve state="pending" con la lista vacía
+    # cuando nadie ha publicado estados para ese SHA: en ese caso no bloquea.
+    statuses = report.get("statuses") or []
     state = report.get("combined_state")
-    if state == "pending":
-        return False, "commit status pendiente"
-    if state in ("failure", "error"):
-        return False, f"commit status {state}"
+    if statuses:
+        if state == "pending":
+            return False, "commit status pendiente"
+        if state in ("failure", "error"):
+            return False, f"commit status {state}"
 
     return True, "todos los checks OK" if runs else "sin checks configurados"
 

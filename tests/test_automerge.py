@@ -40,6 +40,26 @@ class TestEvaluateChecks:
         ok, reason = evaluate_checks(report)
         assert not ok
 
+    def test_pending_state_without_statuses_is_ok(self):
+        """Regresión real (PR #27 unnoficial-kodus-andorid-app): GitHub devuelve
+        combined_state=pending con 0 statuses cuando nadie usa la API de status."""
+        report = {
+            "check_runs": [{"name": "ci", "conclusion": "success"}],
+            "combined_state": "pending",
+            "statuses": [],
+        }
+        ok, reason = evaluate_checks(report)
+        assert ok
+
+    def test_pending_state_with_statuses_blocks(self):
+        report = {
+            "check_runs": [],
+            "combined_state": "pending",
+            "statuses": [{"context": "ci-legacy", "state": "pending"}],
+        }
+        ok, reason = evaluate_checks(report)
+        assert not ok and "pendiente" in reason
+
 
 class TestConfig:
     def _env(self, monkeypatch, **overrides):
