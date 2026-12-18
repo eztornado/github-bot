@@ -6,8 +6,10 @@ from bot.kody import (
     active_findings,
     completion_is_fresh,
     decide,
+    effective_findings,
     finding_severity,
     is_active_finding,
+    is_clean_completion,
     latest_completion,
 )
 
@@ -35,6 +37,19 @@ FINDING_BODY = """![kody code-review](https://img.shields.io/badge/kody-code--re
 
 def completion(created_at: str, author: str = "kody-bot-admin") -> dict:
     return {"user": {"login": author}, "created_at": created_at, "body": COMPLETION_BODY}
+
+
+# Cuerpo real (capturado del PR apiv2#69) de la variante "revisión limpia"
+CLEAN_BODY = """# Revisión de Kody completada
+**¡Grandes noticias!** 🎉
+No se encontraron problemas que coincidan con sus configuraciones de revisión actuales.
+
+¡Sigue con el excelente trabajo! 🚀
+"""
+
+
+def clean_completion(created_at: str, author: str = "kody-bot-admin") -> dict:
+    return {"user": {"login": author}, "created_at": created_at, "body": CLEAN_BODY}
 
 
 def finding(created_at: str = "2026-12-17T11:33:42Z", severity: str = "high") -> dict:
@@ -122,6 +137,50 @@ class TestFreshness:
 
     def test_missing_head_time_is_stale(self):
         assert not completion_is_fresh(completion("2026-12-17T11:31:58Z"), None)
+
+
+class TestCleanCompletion:
+    def test_spanish_clean_variant(self):
+        assert is_clean_completion(clean_completion("2026-12-18T14:03:28Z"))
+
+    def test_english_clean_variant(self):
+        body = "**Great news!** 🎉\nNo issues were found matching your current review settings."
+        assert is_clean_completion({"body": body})
+
+    def test_neutral_completion_is_not_clean(self):
+        """La variante neutra ('se completó con éxito') puede llevar hallazgos: no es limpia."""
+        assert not is_clean_completion(completion("2026-12-18T14:03:28Z"))
+
+    def test_quoted_phrase_mid_sentence_is_not_clean(self):
+        """Regresión Kody: la frase citada a mitad de línea no marca la revisión como limpia."""
+        body = "El usuario dijo: grandes noticias para todos, pero quedan 2 hallazgos abiertos"
+        assert not is_clean_completion({"body": body})
+
+    def test_english_summary_line_variants(self):
+        assert is_clean_completion({"body": "Great news! 🎉\nNo issues were found."})
+        assert is_clean_completion({"body": "## Great news! 🎉"})
+
+    def test_none_and_empty(self):
+        assert not is_clean_completion(None)
+        assert not is_clean_completion({"body": None})
+
+
+class TestEffectiveFindings:
+    def test_clean_completion_supersedes_older_findings(self):
+        """Regresión real (apiv2#69): hallazgos de ciclos anteriores + revisión final limpia."""
+        old = finding(created_at="2026-12-18T13:57:07Z")
+        assert effective_findings([old], clean_completion("2026-12-18T14:03:28Z")) == []
+
+    def test_findings_of_the_clean_cycle_still_block(self):
+        recent = finding(created_at="2026-12-18T14:03:28Z")
+        assert effective_findings([recent], clean_completion("2026-12-18T14:03:28Z")) == [recent]
+
+    def test_neutral_completion_keeps_findings(self):
+        f = finding(created_at="2026-12-18T13:00:00Z")
+        assert effective_findings([f], completion("2026-12-18T14:03:28Z")) == [f]
+
+    def test_empty_passthrough(self):
+        assert effective_findings([], None) == []
 
 
 class TestDecide:

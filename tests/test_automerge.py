@@ -101,3 +101,9 @@ class TestConfig:
     def test_interval_floor(self, monkeypatch):
         with pytest.raises(ValueError):
             self._env(monkeypatch, POLL_INTERVAL_SECONDS="5")
+
+    def test_empty_clean_pattern_falls_back_to_default(self, monkeypatch):
+        """Regresión Kody: patrón vacío no puede casar con todo (marcaría todo como limpio)."""
+        cfg = self._env(monkeypatch, KODUS_CLEAN_PATTERN="   ")
+        assert cfg.clean_pattern.search("**¡Grandes noticias!** 🎉")
+        assert not cfg.clean_pattern.search("se completó con éxito")

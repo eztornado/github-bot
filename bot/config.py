@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass
 
 
@@ -28,6 +29,12 @@ def _env_list(name: str) -> list[str]:
     return [item.strip() for item in raw.replace(";", ",").split(",") if item.strip()]
 
 
+def _env_str(name: str, default: str) -> str:
+    """Valor de entorno recortado; cadena vacía o en blanco -> default."""
+    raw = os.getenv(name, "").strip()
+    return raw if raw else default
+
+
 MERGE_METHODS = ("merge", "squash", "rebase")
 
 
@@ -39,6 +46,7 @@ class Config:
     kodus_authors: list[str]
     completion_marker: str
     finding_marker: str
+    clean_pattern: re.Pattern[str]
     ignore_severities: list[str]
     poll_interval_seconds: int
     merge_method: str
@@ -80,6 +88,13 @@ class Config:
             finding_marker=os.getenv(
                 "KODUS_FINDING_MARKER", "img.shields.io/badge/kody-code--review"
             ).strip(),
+            clean_pattern=re.compile(
+                _env_str(
+                    "KODUS_CLEAN_PATTERN",
+                    r"^[#*\s¡!]*(grandes noticias|great news)[ 🎉!*]*$",
+                ),
+                re.IGNORECASE | re.MULTILINE,
+            ),
             ignore_severities=[s.lower() for s in _env_list("KODUS_IGNORE_SEVERITIES")],
             poll_interval_seconds=interval,
             merge_method=method,
