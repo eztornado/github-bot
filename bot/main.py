@@ -106,6 +106,7 @@ def main() -> int:
                 health.update(
                     status="running", cycles_completed=health.snapshot["cycles_completed"] + 1,
                     merged_total=health.snapshot["merged_total"] + merged, last_error=None,
+                    cycle=True,
                 )
             LOG.info("Ciclo completado en %.1fs: %d PR(s) mergeado(s)", (datetime.now(timezone.utc) - started).total_seconds(), merged)
         except RateLimitedError as exc:

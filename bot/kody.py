@@ -78,18 +78,26 @@ def finding_severity(body: str | None) -> str | None:
 
 
 def is_active_finding(
-    comment: dict, finding_marker: str, ignore_severities: list[str] | None = None
+    comment: dict,
+    finding_marker: str,
+    ignore_severities: list[str] | None = None,
+    head_sha: str | None = None,
 ) -> bool:
     """Un hallazgo de Kody vigente: badge de Kody, en el commit actual y severidad bloqueante.
 
-    ``position`` es ``None`` cuando el comentario inline quedó obsoleto por un
-    nuevo push; en ese caso Kody re-revisará y publicará hallazgos nuevos.
+    Un comentario inline es obsoleto (no bloquea) si ``position`` es ``None``
+    (el diff cambió, o es una respuesta de hilo sin posición en el diff); en
+    ese caso Kody re-revisará y publicará hallazgos nuevos. Si se conoce el
+    SHA head del PR, un comentario anclado a otro commit tampoco bloquea.
     """
     body = comment.get("body") or ""
     if finding_marker not in body:
         return False
-    if comment.get("position") is None and comment.get("original_position") is not None:
-        return False  # obsoleto: el diff cambió
+    if comment.get("position") is None:
+        return False  # obsoleto o respuesta de hilo: Kody re-revisará
+    commit_id = comment.get("commit_id")
+    if head_sha and commit_id and commit_id != head_sha:
+        return False  # anclado a un commit anterior al head actual
     severity = finding_severity(body)
     if severity and severity in (ignore_severities or []):
         return False
@@ -101,11 +109,12 @@ def active_findings(
     finding_marker: str,
     ignore_severities: list[str] | None = None,
     authors: list[str] | None = None,
+    head_sha: str | None = None,
 ) -> list[dict]:
     return [
         c
         for c in review_comments
-        if is_active_finding(c, finding_marker, ignore_severities)
+        if is_active_finding(c, finding_marker, ignore_severities, head_sha)
         and author_matches(c, authors or [])
     ]
 

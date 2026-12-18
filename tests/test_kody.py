@@ -81,6 +81,23 @@ class TestFindings:
         stale["position"] = None  # diff cambió: obsoleto
         assert not is_active_finding(stale, FINDING_MARKER)
 
+    def test_thread_reply_without_positions_is_ignored(self):
+        """Regresión Kody: respuesta de hilo (ambas posiciones null) no bloquea el merge."""
+        reply = finding()
+        reply["position"] = None
+        reply["original_position"] = None
+        assert not is_active_finding(reply, FINDING_MARKER)
+
+    def test_finding_from_other_commit_is_ignored(self):
+        old = finding()
+        old["commit_id"] = "old-sha"
+        assert not is_active_finding(old, FINDING_MARKER, head_sha="new-sha")
+
+    def test_finding_on_head_commit_is_active(self):
+        current = finding()
+        current["commit_id"] = "head-sha"
+        assert is_active_finding(current, FINDING_MARKER, head_sha="head-sha")
+
     def test_ignore_low_severity(self):
         low = finding(severity="low")
         assert not is_active_finding(low, FINDING_MARKER, ["low"])

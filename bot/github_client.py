@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import time
 from typing import Any, Iterator
+from urllib.parse import urlparse
 
 import requests
 
@@ -65,21 +66,43 @@ class GitHubClient:
     def get(self, path: str, **params: Any) -> Any:
         return self._request("GET", path, params=params).json()
 
-    def paginate(self, path: str, **params: Any) -> Iterator[dict]:
+    def _relative_path(self, url: str) -> str:
+        """Convierte una URL de la misma API en ruta relativa (path + query).
+
+        Funciona con URLs absolutas de api.github.com, de GitHub Enterprise
+        (incluido con subruta, p. ej. ``https://ghe/api/v3``) y rutas relativas.
+        """
+        parsed = urlparse(url)
+        path = parsed.path or "/"
+        base = urlparse(self._api_url)
+        if base.path and base.path != "/":
+            if path == base.path:
+                path = ""
+            elif path.startswith(base.path + "/"):
+                path = path[len(base.path):]
+        query = f"?{parsed.query}" if parsed.query else ""
+        return f"{path}{query}"
+
+    def _iter_pages(
+        self, path: str, params: dict[str, Any], items_key: str | None = None
+    ) -> Iterator[Any]:
+        """Itera todas las páginas de un endpoint; ``items_key`` para respuestas objeto."""
         params.setdefault("per_page", 100)
         url_path: str | None = path
         while url_path:
             resp = self._request("GET", url_path, params=params)
             params = {}
-            batch = resp.json()
+            payload = resp.json()
+            batch = payload.get(items_key) if items_key else payload
             if not isinstance(batch, list):
-                raise ApiError(resp.status_code, f"Se esperaba una lista en {url_path}", url_path)
+                expected = "un objeto con lista" if items_key else "una lista"
+                raise ApiError(resp.status_code, f"Se esperaba {expected} en {url_path}", url_path)
             yield from batch
-            url_path = resp.links.get("next", {}).get("url")
-            if url_path and url_path.startswith(self._api_url):
-                url_path = url_path[len(self._api_url):]
-            elif url_path:
-                url_path = None
+            next_url = resp.links.get("next", {}).get("url")
+            url_path = self._relative_path(next_url) if next_url else None
+
+    def paginate(self, path: str, **params: Any) -> Iterator[dict]:
+        yield from self._iter_pages(path, params)
 
     # --------------------------------------------------------------- usuario
 
@@ -132,10 +155,14 @@ class GitHubClient:
     # --------------------------------------------------------------- checks
 
     def checks_report(self, full_name: str, sha: str) -> dict:
-        runs = self.get(f"/repos/{full_name}/commits/{sha}/check-runs", per_page=100)
+        check_runs = list(
+            self._iter_pages(
+                f"/repos/{full_name}/commits/{sha}/check-runs", {"per_page": 100}, "check_runs"
+            )
+        )
         combined = self.get(f"/repos/{full_name}/commits/{sha}/status")
         return {
-            "check_runs": runs.get("check_runs", []),
+            "check_runs": check_runs,
             "combined_state": combined.get("state"),
             "statuses": combined.get("statuses", []),
         }

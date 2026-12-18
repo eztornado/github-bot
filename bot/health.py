@@ -23,10 +23,12 @@ class HealthServer:
         self._server: ThreadingHTTPServer | None = None
         self._thread: threading.Thread | None = None
 
-    def update(self, **fields: object) -> None:
+    def update(self, cycle: bool = False, **fields: object) -> None:
+        """Actualiza el estado; solo los ciclos completados tocan ``last_cycle_at``."""
         with self._lock:
             self._state.update(fields)
-            self._state["last_cycle_at"] = datetime.now(timezone.utc).isoformat()
+            if cycle:
+                self._state["last_cycle_at"] = datetime.now(timezone.utc).isoformat()
 
     @property
     def snapshot(self) -> dict:

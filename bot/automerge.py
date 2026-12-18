@@ -85,7 +85,7 @@ class AutoMerger:
         review_comments = list(self._client.review_comments(full_name, number))
         completion = latest_completion(comments, cfg.completion_marker, cfg.kodus_authors)
         findings = active_findings(
-            review_comments, cfg.finding_marker, cfg.ignore_severities, cfg.kodus_authors
+            review_comments, cfg.finding_marker, cfg.ignore_severities, cfg.kodus_authors, head_sha
         )
 
         if cfg.require_checks_pass and head_sha:

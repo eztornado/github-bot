@@ -53,10 +53,10 @@ def ok_checks() -> dict:
 
 
 class MockGitHub:
-    """Router mínimo: {(METHOD, ruta_sin_query): (status, cuerpo_json)}."""
+    """Router mínimo: {(METHOD, ruta_sin_query): (status, cuerpo[, cabeceras])}."""
 
-    def __init__(self, routes: dict) -> None:
-        self.routes = routes
+    def __init__(self, routes: dict | None = None) -> None:
+        self.routes = routes or {}
         self.calls: list[tuple[str, str]] = []
         outer = self
 
@@ -69,11 +69,15 @@ class MockGitHub:
                     self.send_response(404)
                     self.end_headers()
                     return
-                status, body = outer.routes[key]
+                route = outer.routes[key]
+                status, body = route[0], route[1]
+                extra_headers = route[2] if len(route) > 2 else {}
                 payload = json.dumps(body).encode()
                 self.send_response(status)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(payload)))
+                for name, value in extra_headers.items():
+                    self.send_header(name, value)
                 self.end_headers()
                 self.wfile.write(payload)
 
@@ -103,7 +107,7 @@ class MockGitHub:
 def standard_routes(finding_body: str | None = FINDING_BODY) -> dict:
     review_comments = (
         [{"user": {"login": "kody-bot-admin"}, "created_at": T1, "body": finding_body,
-          "position": 5, "original_position": 5}]
+          "position": 5, "original_position": 5, "commit_id": SHA}]
         if finding_body else []
     )
     return {
