@@ -1,0 +1,25 @@
+# Despliegue en Coolify: crear un servicio "Docker Compose" apuntando a este repo.
+# Configurar las variables de entorno (Environment Variables) del servicio,
+# mínimo GITHUB_TOKEN. El resto tienen valores por defecto en bot/config.py.
+services:
+  kody-automerge-bot:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: kody-automerge-bot:latest
+    restart: unless-stopped
+    init: true
+    expose:
+      - "8080" # healthcheck interno (/healthz)
+    environment:
+      - GITHUB_TOKEN=${GITHUB_TOKEN}
+      - GITHUB_REPOSITORIES=${GITHUB_REPOSITORIES:-}
+      - KODUS_AUTHORS=${KODUS_AUTHORS:-}
+      - KODUS_IGNORE_SEVERITIES=${KODUS_IGNORE_SEVERITIES:-}
+      - POLL_INTERVAL_SECONDS=${POLL_INTERVAL_SECONDS:-300}
+      - MERGE_METHOD=${MERGE_METHOD:-squash}
+      - DELETE_BRANCH_AFTER_MERGE=${DELETE_BRANCH_AFTER_MERGE:-false}
+      - REQUIRE_CHECKS_PASS=${REQUIRE_CHECKS_PASS:-true}
+      - DRY_RUN=${DRY_RUN:-false}
+      - HEALTHCHECK_PORT=${HEALTHCHECK_PORT:-8080}
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
